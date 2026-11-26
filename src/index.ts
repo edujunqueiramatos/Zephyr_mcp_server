@@ -44,6 +44,14 @@ class ZephyrServer {
       }
     );
 
+    // Optional custom User-Agent. Some Jira Data Center instances sit behind a WAF/CDN
+    // (e.g. Cloudflare) that blocks axios' default User-Agent with a 403. Setting it on the
+    // axios defaults also covers standalone axios calls (e.g. Jira issue lookups).
+    const userAgent = process.env.ZEPHYR_USER_AGENT?.trim();
+    if (userAgent) {
+      axios.defaults.headers.common['User-Agent'] = userAgent;
+    }
+
     const axiosInstance = axios.create({
       baseURL: jiraConfig.baseUrl,
       headers: jiraConfig.authHeaders,

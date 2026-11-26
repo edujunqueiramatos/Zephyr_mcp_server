@@ -214,6 +214,7 @@ Returns the linked cycles with resolved keys, e.g. `[{ "id": "110702963", "key":
 | `ZEPHYR_BASE_URL` | ✅ | Your Jira server URL, e.g. `https://your-jira-server.com` |
 | `ZEPHYR_API_KEY` | ✅ | Zephyr Scale API token from your Jira profile settings |
 | `JIRA_TYPE` | Optional | Set to `"datacenter"` to override auto-detection |
+| `ZEPHYR_USER_AGENT` | Optional | Custom `User-Agent` header sent on all requests. Useful when a WAF/CDN (e.g. Cloudflare) blocks the default axios User-Agent with a 403. |
 
 ### Automatic Detection
 The server automatically detects your Jira type based on `ZEPHYR_BASE_URL` — URLs containing `.atlassian.net` are treated as Cloud, everything else as Data Center. Override with `JIRA_TYPE="cloud"` or `JIRA_TYPE="datacenter"`.
