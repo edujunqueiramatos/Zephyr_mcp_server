@@ -14,8 +14,29 @@ Model Context Protocol server for Zephyr Scale test management, supporting both 
 
 ## Installation and Configuration
 
-You can run the server using `npx` without installation, or install it globally from `npm`.
+You can run the server using `npx` without installation, or install it globally from `npm`. For this fork, use the GitHub install below.
 
+### Using this fork from GitHub (internal use, Data Center support)
+
+This fork is not published to npm. The `zephyr-scale-mcp-server` package on npm is the upstream project and does not include the Data Center support for `list_executions_by_cycle` and `update_test_execution`. Install straight from GitHub, pinned to a release tag:
+
+```json
+{
+  "mcpServers": {
+    "zephyr": {
+      "command": "npx",
+      "args": ["-y", "github:edujunqueiramatos/Zephyr_mcp_server#v1.0.0"],
+      "env": {
+        "ZEPHYR_BASE_URL": "https://your-jira-server.com",
+        "ZEPHYR_API_KEY": "your-api-token",
+        "JIRA_TYPE": "datacenter"
+      }
+    }
+  }
+}
+```
+
+The `prepare` script builds `build/` on install, so no manual build is needed. The first start is slower because npx clones the repository and compiles it; later starts use the npx cache. To upgrade, change the tag in `args`. Use a branch name or commit hash instead of the tag only for testing.
 ### Using npx (Recommended)
 Configure your MCP client with the following structure.
 
