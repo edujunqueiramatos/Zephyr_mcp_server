@@ -115,8 +115,8 @@ The server provides access to various resources through URI schemes:
 
 ### Test Execution & Search
 - `get_test_execution`: Get detailed individual test execution results.
-- `list_executions_by_cycle`: List all test executions for a specific test cycle with status, executor, and date. *(Cloud only)*
-- `update_test_execution`: Update a test case execution's status within a cycle (Pass/Fail/etc.), add a comment, and attach bug(s) as Jira issue links. Identify the execution by `execution_id`, or by `test_cycle_key` + `test_case_key`. *(Cloud only)*
+- `list_executions_by_cycle`: List all test executions for a specific test cycle with status, executor, and date. On Data Center it returns the latest result per test case by default (only_last_executions).
+- `update_test_execution`: Update a test case execution's status within a cycle (Pass/Fail/etc.), add a comment, and attach bug(s) as Jira issue links. Identify the execution by `execution_id`, or by `test_cycle_key` + `test_case_key`. On Data Center, `test_cycle_key` + `test_case_key` are required and a new test result is recorded.
 - `search_test_cases_by_folder`: Search for test cases in a specific folder. Automatically paginates through all results.
 - `search_test_runs`: Search for test runs by project key and/or folder path.
 - `get_test_cycles_for_issue`: Get the Zephyr test cycles linked to a Jira issue (story/epic). Resolves each cycle ID to its key (e.g. `PROJ-R123`) and name so you can feed it straight into `list_executions_by_cycle` / `update_test_execution`. *(Cloud only)*
@@ -182,7 +182,7 @@ Or target an execution directly by key:
   "status": "Pass"
 }
 ```
-**Note**: `update_test_execution` is Cloud only. `bug_keys` requires `JIRA_USERNAME` and `JIRA_API_TOKEN`; link failures are reported as warnings while the status update still succeeds.
+**Note**: On Cloud, `bug_keys` requires `JIRA_USERNAME` and `JIRA_API_TOKEN`; link failures are reported as warnings while the status update still succeeds. On Data Center, `bug_keys` are sent as `issueLinks` with no extra credentials.
 
 ### Find the Test Cycle Linked to a Jira Ticket
 ```json

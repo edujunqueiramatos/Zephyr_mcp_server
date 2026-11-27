@@ -98,7 +98,10 @@ export interface SearchTestRunsArgs {
 
 export interface ListExecutionsByCycleArgs {
   test_cycle_key: string;
-  project_key: string;
+  /** Required on Cloud, ignored on Data Center. */
+  project_key?: string;
+  /** Data Center only: keep the latest result per test case (default true). */
+  only_last_executions?: boolean;
   max_results?: number;
 }
 

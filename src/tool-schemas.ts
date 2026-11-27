@@ -407,7 +407,7 @@ export const toolSchemas = [
   },
   {
     name: 'list_executions_by_cycle',
-    description: 'List all test executions for a specific test cycle. Returns execution status, executedBy, actualEndDate for each test case in the cycle. Cloud only.',
+    description: 'List all test executions for a specific test cycle. Returns execution status, executedBy, actualEndDate for each test case in the cycle. Works on Cloud and Data Center.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -417,7 +417,12 @@ export const toolSchemas = [
         },
         project_key: {
           type: 'string',
-          description: 'Project key (required for Cloud)',
+          description: 'Project key (required for Cloud, ignored on Data Center)',
+        },
+        only_last_executions: {
+          type: 'boolean',
+          description: 'Data Center only: keep just the latest result per test case (default true). Set false to return the full result history.',
+          default: true,
         },
         max_results: {
           type: 'number',
@@ -425,7 +430,7 @@ export const toolSchemas = [
           default: 100,
         },
       },
-      required: ['test_cycle_key', 'project_key'],
+      required: ['test_cycle_key'],
     },
   },
   {
@@ -468,7 +473,7 @@ export const toolSchemas = [
   },
   {
     name: 'update_test_execution',
-    description: 'Update a test case execution\'s status within a test cycle, and optionally attach bug(s) as Jira issue links. Identify the execution either by execution_id directly, or by test_cycle_key + test_case_key (the latest execution is used). Cloud only.',
+    description: 'Update a test case execution\'s status within a test cycle, and optionally attach bug(s) as Jira issue links. Identify the execution either by execution_id directly, or by test_cycle_key + test_case_key (the latest execution is used). On Data Center, test_cycle_key + test_case_key are required and a new test result is recorded via POST /testrun/{key}/testcase/{key}/testresult; bug_keys are sent as issue links.',
     inputSchema: {
       type: 'object',
       properties: {

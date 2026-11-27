@@ -1179,7 +1179,10 @@ export class ZephyrToolHandlers {
   }
 
   async listExecutionsByCycle(args: ListExecutionsByCycleArgs) {
-    const { test_cycle_key, project_key, max_results = 100 } = args;
+    const { test_cycle_key, project_key, max_results = 100, only_last_executions = true } = args;
+    if (this.jiraConfig.type === 'cloud' && !project_key) {
+      throw new McpError(ErrorCode.InvalidParams, 'project_key is required for Zephyr Scale Cloud.');
+    }
 
     if (this.jiraConfig.type === 'cloud') {
       try {
@@ -1231,26 +1234,55 @@ export class ZephyrToolHandlers {
       }
     }
 
-    // Data Center: GET /rest/atm/1.0/testrun/{key}/testresults
+    // Data Center: GET /rest/atm/1.0/testrun/{key}/testresults (returns the full result history)
     try {
       const response = await this.axiosInstance.get(
         `${this.jiraConfig.apiEndpoints.testrun}/${test_cycle_key}/testresults`
       );
-
-      const results = Array.isArray(response.data) ? response.data : [];
-
+      const raw = Array.isArray(response.data)
+        ? response.data
+        : response.data?.values ?? response.data?.results ?? [];
+      const caseKeyOf = (r: any): string | undefined =>
+        r.testCaseKey ?? r.testCase?.key ?? r.testCase?.self?.match(/testcase\/([^/?]+)/)?.[1];
+      const timeOf = (r: any): number => {
+        const t = Date.parse(r.executionDate ?? '');
+        return isNaN(t) ? 0 : t;
+      };
+      let results: any[] = raw;
+      if (only_last_executions) {
+        // The endpoint returns every execution of every test case; keep the latest per test case.
+        const latest = new Map<string, any>();
+        results.forEach((r: any, i: number) => {
+          const k = caseKeyOf(r) ?? `__row${i}`;
+          const prev = latest.get(k);
+          if (!prev || timeOf(r) > timeOf(prev) || (timeOf(r) === timeOf(prev) && Number(r.id) > Number(prev.id))) {
+            latest.set(k, r);
+          }
+        });
+        results = Array.from(latest.values());
+      }
+      results = results.slice(0, max_results);
+      const statusCounts: Record<string, number> = {};
+      for (const r of results) {
+        const name = String(r.status ?? 'unknown');
+        statusCounts[name] = (statusCounts[name] || 0) + 1;
+      }
       return {
         content: [{
           type: 'text',
-          text: `✅ Found ${results.length} execution(s) for cycle ${test_cycle_key}:\n${JSON.stringify({
+          text: `✅ Found ${results.length} execution(s) for cycle ${test_cycle_key}${only_last_executions ? ' (latest per test case)' : ''}:\n${JSON.stringify({
             cycleKey: test_cycle_key,
             totalExecutions: results.length,
+            statusCounts,
             executions: results.map((r: any) => ({
               id: r.id,
-              testCaseKey: r.testCaseKey,
+              testCaseKey: caseKeyOf(r),
               status: r.status,
-              executedBy: r.executedBy,
+              executedBy: r.executedBy ?? r.userKey,
+              assignedTo: r.assignedTo,
               executionDate: r.executionDate,
+              environment: r.environment,
+              comment: r.comment,
               automated: r.automated,
             })),
           }, null, 2)}`,
@@ -1260,15 +1292,10 @@ export class ZephyrToolHandlers {
       throw new McpError(ErrorCode.InternalError, `Failed to list executions: ${this.formatError(error)}`);
     }
   }
-
   async updateTestExecution(args: UpdateTestExecutionArgs) {
     if (this.jiraConfig.type !== 'cloud') {
-      throw new McpError(
-        ErrorCode.InvalidRequest,
-        'update_test_execution is only supported on Zephyr Scale Cloud. The Data Center API (v1) uses a different test-result model.'
-      );
+      return this.updateTestExecutionDataCenter(args);
     }
-
     const {
       execution_id, test_cycle_key, test_case_key, project_key,
       status, comment, environment, execution_time, actual_end_date,
@@ -1351,6 +1378,59 @@ export class ZephyrToolHandlers {
     }
   }
 
+  /**
+   * Data Center: POST /rest/atm/1.0/testrun/{runKey}/testcase/{caseKey}/testresult
+   * DC keeps a result history per test case, so "updating" an execution records a new result
+   * (the latest result is what the cycle shows). Issue links are plain Jira issue keys.
+   */
+  private async updateTestExecutionDataCenter(args: UpdateTestExecutionArgs) {
+    const {
+      test_cycle_key, test_case_key, status, comment, environment,
+      execution_time, actual_end_date, executed_by_id, assigned_to_id, bug_keys,
+    } = args;
+    if (!test_cycle_key || !test_case_key) {
+      throw new McpError(
+        ErrorCode.InvalidParams,
+        'On Data Center, provide both test_cycle_key and test_case_key. execution_id alone is not supported because results are addressed by test run + test case.'
+      );
+    }
+    const payload: any = {};
+    if (status !== undefined) payload.status = status;
+    if (comment !== undefined) payload.comment = comment;
+    if (environment !== undefined) payload.environment = environment;
+    if (execution_time !== undefined) payload.executionTime = execution_time;
+    if (actual_end_date !== undefined) payload.executionDate = actual_end_date;
+    if (executed_by_id !== undefined) payload.userKey = executed_by_id;
+    if (assigned_to_id !== undefined) payload.assignedTo = assigned_to_id;
+    if (Array.isArray(bug_keys) && bug_keys.length > 0) payload.issueLinks = bug_keys;
+    if (Object.keys(payload).length === 0) {
+      throw new McpError(
+        ErrorCode.InvalidParams,
+        'Nothing to update — provide at least one of: status, comment, environment, execution_time, actual_end_date, executed_by_id, assigned_to_id, or bug_keys.'
+      );
+    }
+    try {
+      const response = await this.axiosInstance.post(
+        `${this.jiraConfig.apiEndpoints.testrun}/${test_cycle_key}/testcase/${test_case_key}/testresult`,
+        payload
+      );
+      return {
+        content: [{
+          type: 'text',
+          text: `✅ Recorded new test result for ${test_case_key} in ${test_cycle_key}.\n${JSON.stringify({
+            testRunKey: test_cycle_key,
+            testCaseKey: test_case_key,
+            resultId: response.data?.id,
+            status: status ?? '(unchanged)',
+            updatedFields: Object.keys(payload),
+            linkedBugs: payload.issueLinks?.length ?? 0,
+          }, null, 2)}`,
+        }],
+      };
+    } catch (error) {
+      throw new McpError(ErrorCode.InternalError, `Failed to update test execution: ${this.formatError(error)}`);
+    }
+  }
   async getTestCyclesForIssue(args: GetTestCyclesForIssueArgs) {
     if (this.jiraConfig.type !== 'cloud') {
       throw new McpError(

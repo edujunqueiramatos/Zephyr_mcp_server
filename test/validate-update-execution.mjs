@@ -79,12 +79,17 @@ async function main() {
 
   await cloud.close();
 
-  // ---- 4. Cloud-only guard (Data Center) ----
+  // ---- 4. Data Center guards (requires test_cycle_key + test_case_key) ----
   const dc = await newClient(DC);
   r = await callTool(dc, 'update_test_execution', { execution_id: 'PROJ-E1', status: 'Fail' });
-  if (r.isError && /only supported on Zephyr Scale Cloud/.test(r.text))
-    ok('guard: Data Center is rejected as Cloud-only');
+  if (r.isError && /provide both test_cycle_key and test_case_key/.test(r.text))
+    ok('guard: Data Center rejects execution_id without cycle + case keys');
   else bad('guard: Data Center rejection', r.text);
+
+  r = await callTool(dc, 'update_test_execution', { test_cycle_key: 'PROJ-R1', test_case_key: 'PROJ-T1' });
+  if (r.isError && /Nothing to update/.test(r.text))
+    ok('guard: Data Center rejects empty update');
+  else bad('guard: Data Center empty update', r.text);
   await dc.close();
 
   console.log(`\n${failed === 0 ? '🎉' : '⚠️'} ${passed} passed, ${failed} failed`);

@@ -189,10 +189,10 @@ class ZephyrServerTest {
       }
     }
 
-    // Check if main file is executable
+    // Check if main file is executable (Windows has no POSIX execute bit, so skip there)
     const mainFile = path.join(__dirname, '../build/index.js');
     const stats = fs.statSync(mainFile);
-    if (!(stats.mode & parseInt('111', 8))) {
+    if (process.platform !== 'win32' && !(stats.mode & parseInt('111', 8))) {
       throw new Error('Main build file is not executable');
     }
   }
